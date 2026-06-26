@@ -45,10 +45,6 @@ type PromptPreferences = {
   detail: number
 }
 
-/* ------------------------------------------------------------------ */
-/*  Advanced prompt settings — MH-L Framework attributes              */
-/* ------------------------------------------------------------------ */
-
 type HumannessLevel = 2 | 3 | 4
 
 type AdvancedAttributeBase = {
@@ -81,7 +77,6 @@ type AdvancedSetting = {
 type AdvancedSettings = Record<string, AdvancedSetting>
 
 const ADVANCED_ATTRIBUTES: AdvancedAttribute[] = [
-  // ── Identity ──────────────────────────────────────────────────────
   {
     id: 'name',
     label: 'Name',
@@ -128,7 +123,6 @@ const ADVANCED_ATTRIBUTES: AdvancedAttribute[] = [
       4: 'Be fully social, interactive, and emotionally engaged, adopting a friendly or coach-like persona with enthusiasm and encouragement.',
     },
   },
-  // ── Behavior > Relatability ───────────────────────────────────────
   {
     id: 'empathy',
     label: 'Empathy',
@@ -152,7 +146,6 @@ const ADVANCED_ATTRIBUTES: AdvancedAttribute[] = [
       4: 'Engage in strong social interaction with enthusiasm. Emphasize shared goals and motivate the user with encouraging, collaborative language.',
     },
   },
-  // ── Behavior > Communicability ────────────────────────────────────
   {
     id: 'greeting',
     label: 'Greeting',
@@ -176,7 +169,6 @@ const ADVANCED_ATTRIBUTES: AdvancedAttribute[] = [
       4: 'Engage in small talk and proactively initiate it when appropriate. Sustain a natural conversational flow.',
     },
   },
-  // ── Behavior > Adaptability ───────────────────────────────────────
   {
     id: 'ask-questions',
     label: 'Ask Questions',
@@ -302,11 +294,9 @@ function buildSystemPromptFromPreferences(
     `- Detail: ${getLevelLabel(preferences.detail)} (${preferences.detail}/10). Match answer length to the user's need and avoid unnecessary explanation.`,
   ]
 
-  // Group enabled advanced attributes by dimension + sub-dimension
   const enabledAttrs = ADVANCED_ATTRIBUTES.filter((a) => advancedSettings[a.id]?.enabled)
 
   if (enabledAttrs.length > 0) {
-    // Group by dimension > subDimension
     const groups = new Map<string, AdvancedAttribute[]>()
     for (const attr of enabledAttrs) {
       const key = attr.subDimension ? `${attr.dimension} > ${attr.subDimension}` : attr.dimension
@@ -487,7 +477,6 @@ function AdvancedAttributeRow({
   const isChoice = attr.kind === 'choice'
   const hasCustom = setting.customPrompt.trim().length > 0
 
-  // Resolve preview text
   let previewText = ''
   if (isChoice) {
     const selected = attr.options.find((o) => o.value === setting.choice) ?? attr.options[0]
@@ -601,7 +590,6 @@ export function Playground() {
       fetch: async (api, init) => {
         const res = await fetch(api, init)
 
-        // We use the outgoing request body to determine mode + trigger.
         let req: unknown = null
         if (typeof init?.body === 'string') {
           req = safeJsonParse(init.body)
@@ -714,7 +702,6 @@ export function Playground() {
           }
         )
       } catch {
-        // Restore input if the request fails quickly (e.g., 429/400).
         setInput(original)
       }
     },
@@ -738,7 +725,6 @@ export function Playground() {
   }, [])
 
   const chooseByokMode = React.useCallback(() => {
-    // If they already have a key saved, switch immediately. Otherwise prompt.
     const stored = safeParseByok(sessionStorage.getItem(BYOK_STORAGE_KEY))
     if (stored && stored.apiKey.trim()) {
       setByok(stored)
@@ -858,7 +844,6 @@ export function Playground() {
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      {/* Left: System prompt */}
       <Card className="p-4">
         <div className="space-y-4">
           <div className="space-y-3 rounded-xl border bg-muted/20 p-3">
@@ -887,7 +872,6 @@ export function Playground() {
               ))}
             </div>
 
-            {/* Advanced prompt settings trigger */}
             <div className="border-t pt-3">
               <button
                 type="button"
@@ -922,7 +906,6 @@ export function Playground() {
         </div>
       </Card>
 
-      {/* Right: Chat */}
       <Card className="flex min-h-[560px] flex-col overflow-hidden p-0">
         <div className="bg-gradient-to-r from-[#6b7de3] to-[#7c4eaa] p-4 text-white">
           <div className="flex flex-wrap items-center gap-3">
@@ -1061,7 +1044,6 @@ export function Playground() {
         </div>
       </Card>
 
-      {/* Advanced prompt settings dialog */}
       <Dialog open={advancedDialogOpen} onOpenChange={setAdvancedDialogOpen}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
@@ -1071,14 +1053,12 @@ export function Playground() {
             </DialogDescription>
           </DialogHeader>
 
-          {/* Disclaimer */}
           <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
             These settings are not recommended by ConvALab and are provided for
             experimentation only. You are responsible for the behaviour of prompts
             generated with these overrides.
           </div>
 
-          {/* Scrollable attribute list */}
           <div className="flex-1 overflow-y-auto -mx-6 px-6 space-y-1">
             {Array.from(DIMENSION_TREE.entries()).map(([dimension, node]) => {
                 const dimKey = dimension
@@ -1086,7 +1066,6 @@ export function Playground() {
 
                 return (
                   <div key={dimension} className="rounded-lg border">
-                    {/* Dimension header */}
                     <button
                       type="button"
                       onClick={() => toggleDimension(dimKey)}
@@ -1100,7 +1079,6 @@ export function Playground() {
 
                     {isDimExpanded ? (
                       <div className="border-t px-4 pb-4 pt-3 space-y-4">
-                        {/* Direct attributes (no sub-dimension) */}
                         {node.direct.length > 0 ? (
                           <div className="space-y-2">
                             {node.direct.map((attr) => {
@@ -1120,7 +1098,6 @@ export function Playground() {
                           </div>
                         ) : null}
 
-                        {/* Sub-dimensions as nested collapsible groups */}
                         {Array.from(node.subs.entries()).map(([subDim, attrs]) => {
                           const subKey = `${dimension}/${subDim}`
                           const isSubExpanded = expandedDimensions.has(subKey)
