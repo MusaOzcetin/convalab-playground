@@ -38,7 +38,14 @@ yarn-error.log*
 .vercel
 
 # local agent settings
-.claude/settings.local.json
+.claude/
+.codex/
+.agents/
+
+# local paper revisions and generated artifacts
+/docs/
+/output/
+/tmp/
 
 # typescript
 *.tsbuildinfo

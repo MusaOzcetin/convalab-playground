@@ -2,15 +2,10 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import type { LanguageModel } from 'ai'
+import { MODEL_IDS } from '@/lib/models'
 
 export type Mode = 'free' | 'byok'
 export type Provider = 'openai' | 'anthropic' | 'google'
-
-const MODEL_IDS: Record<Provider, string> = {
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-haiku-4-5',
-  google: 'gemini-2.5-flash',
-}
 
 type GetModelParams =
   | {
@@ -35,7 +30,7 @@ export function getModel(params: GetModelParams): LanguageModel {
     return google(MODEL_IDS.google)
   }
 
-  const apiKey = params.apiKey
+  const apiKey = params.apiKey.trim()
   if (!apiKey) throw new Error('Missing BYOK apiKey')
 
   if (params.provider === 'openai') {

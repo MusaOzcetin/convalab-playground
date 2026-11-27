@@ -13,7 +13,7 @@ function logMissingUpstashOnce() {
   if (warnedMissingUpstash) return
   warnedMissingUpstash = true
   console.warn(
-    '[ratelimit] UPSTASH_REDIS_REST_URL/TOKEN missing; using in-memory rate limits (dev only).'
+    '[ratelimit] Redis credentials missing; using in-memory rate limits (dev only).'
   )
 }
 
@@ -41,8 +41,12 @@ function memoryCheckSliding(map: Map<string, SlidingWindowCounter>, key: string,
 }
 
 function getUpstash() {
-  const url = process.env.UPSTASH_REDIS_REST_URL
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN
+  // Vercel's Upstash integration manages the KV_* pair, including rotations.
+  // Select a complete pair rather than mixing managed and legacy credentials.
+  const managed = Boolean(process.env.KV_REST_API_URL || process.env.KV_REST_API_TOKEN)
+  const url = managed ? process.env.KV_REST_API_URL : process.env.UPSTASH_REDIS_REST_URL
+  const token = managed ? process.env.KV_REST_API_TOKEN : process.env.UPSTASH_REDIS_REST_TOKEN
+  if (managed && (!url || !token)) throw new Error('Incomplete managed Redis configuration')
   if (!url || !token) return null
 
   const redis = new Redis({ url, token })
@@ -57,9 +61,10 @@ function getUpstash() {
   return { ipLimiter }
 }
 
-const upstash = getUpstash()
-
 export async function checkIpLimit(ip: string): Promise<LimitResult> {
+  // Initialize inside the request so invalid configuration cannot break BYOK
+  // requests when the chat route is imported.
+  const upstash = getUpstash()
   if (upstash) {
     const ipRes = await upstash.ipLimiter.limit(ip)
 

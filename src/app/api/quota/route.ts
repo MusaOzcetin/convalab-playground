@@ -22,6 +22,9 @@ export async function GET(request: Request) {
     )
   } catch (err) {
     console.error('[api/quota] free quota is not configured', err)
-    return Response.json({ error: 'Free mode is not configured.' }, { status: 500 })
+    return Response.json(
+      { error: 'Free mode is not configured. Please use your own API key or try again later.' },
+      { status: 503 }
+    )
   }
 }

@@ -4,10 +4,11 @@ import { z } from 'zod'
 import { claimFreePrompt, FREE_QUOTA_LIMIT } from '@/lib/free-quota'
 import { checkIpLimit } from '@/lib/ratelimit'
 import { getModel } from '@/lib/providers'
+import { getChatErrorMessage } from '@/lib/chat-errors'
 
 export const runtime = 'nodejs'
 
-const MAX_SYSTEM_PROMPT_CHARS = 8_000
+import { MAX_SYSTEM_PROMPT_CHARS } from '@/lib/chat-limits'
 const MAX_MESSAGE_CHARS = 12_000
 const MAX_MESSAGES = 40
 const MAX_BYOK_KEY_CHARS = 500
@@ -79,42 +80,6 @@ function getClientIp(request: Request): string {
   return ip || '0.0.0.0'
 }
 
-function createSafeTextStreamResponse(
-  stream: AsyncIterable<{ type: string; text?: string; error?: unknown }>,
-  init: ResponseInit,
-  errorMessage: string
-): Response {
-  const textStream = new ReadableStream<string>({
-    async start(controller) {
-      try {
-        for await (const part of stream) {
-          if (part.type === 'text-delta' && typeof part.text === 'string') {
-            controller.enqueue(part.text)
-          }
-
-          if (part.type === 'error') {
-            console.error('[api/chat] stream failed', part.error)
-            controller.enqueue(errorMessage)
-          }
-        }
-      } catch (err) {
-        console.error('[api/chat] stream failed', err)
-        controller.enqueue(errorMessage)
-      } finally {
-        controller.close()
-      }
-    },
-  })
-
-  const headers = new Headers(init.headers)
-  headers.set('content-type', 'text/plain; charset=utf-8')
-
-  return new Response(textStream.pipeThrough(new TextEncoderStream()), {
-    ...init,
-    headers,
-  })
-}
-
 export async function POST(request: Request) {
   const json = await request.json().catch(() => null)
   const parsed = bodySchema.safeParse(json)
@@ -131,23 +96,14 @@ export async function POST(request: Request) {
   let freeQuota: ReturnType<typeof claimFreePrompt> | null = null
 
   if (mode === 'free') {
-    const ip = getClientIp(request)
-    const limit = await checkIpLimit(ip)
-    if (!limit.ok) {
-      return Response.json(
-        {
-          error: 'Daily free limit reached.',
-          reason: 'ip',
-        },
-        { status: 429 }
-      )
-    }
-
     try {
       freeQuota = claimFreePrompt(request.headers.get('cookie'))
     } catch (err) {
       console.error('[api/chat] free quota is not configured', err)
-      return Response.json({ error: 'Free mode is not configured.' }, { status: 500 })
+      return Response.json(
+        { error: 'Free mode is not configured. Please use your own API key or try again later.' },
+        { status: 503 }
+      )
     }
 
     if (!freeQuota.ok) {
@@ -164,6 +120,23 @@ export async function POST(request: Request) {
             'X-Free-Prompts-Used': String(freeQuota.state.used),
           },
         }
+      )
+    }
+
+    try {
+      const limit = await checkIpLimit(getClientIp(request))
+      if (!limit.ok) {
+        return Response.json(
+          { error: 'Daily free limit reached.', reason: 'ip' },
+          { status: 429 }
+        )
+      }
+    } catch {
+      // Redis errors can include connection details; do not log the raw error.
+      console.error('[api/chat] IP rate-limit service unavailable')
+      return Response.json(
+        { error: 'Free chat is temporarily unavailable. Please try again later or use your own API key.' },
+        { status: 503 }
       )
     }
   } else {
@@ -184,6 +157,8 @@ export async function POST(request: Request) {
       messages,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       timeout: { totalMs: REQUEST_TIMEOUT_MS },
+      // Provider errors may contain request bodies or credentials.
+      onError: () => console.error('[api/chat] provider request failed'),
     })
 
     const headers = new Headers()
@@ -192,15 +167,13 @@ export async function POST(request: Request) {
       headers.set('X-Free-Prompts-Used', String(freeQuota.usedAfterIncrement))
     }
 
-    return createSafeTextStreamResponse(
-      result.fullStream,
-      { headers },
-      mode === 'byok'
-        ? 'Request failed. Check your API key and provider, then try again.'
-        : 'Request failed. Please try again.'
-    )
-  } catch (err) {
-    console.error('[api/chat] request failed', err)
+    return result.toUIMessageStreamResponse({
+      headers,
+      sendReasoning: false,
+      onError: (error) => getChatErrorMessage(error, mode),
+    })
+  } catch {
+    console.error('[api/chat] request failed')
     return Response.json({ error: 'Request failed. Please try again.' }, { status: 500 })
   }
 }

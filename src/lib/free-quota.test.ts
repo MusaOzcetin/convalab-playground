@@ -14,6 +14,7 @@ describe('free quota', () => {
 
     const first = claimFreePrompt(null)
     expect(first.ok).toBe(true)
+    if (!first.ok) throw new Error('Expected the first free prompt to be accepted')
     expect(first.state.used).toBe(1)
     expect(first.usedAfterIncrement).toBe(1)
     expect(first.setCookie).toContain('HttpOnly')

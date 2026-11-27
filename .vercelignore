@@ -1,0 +1,8 @@
+# Keep local credentials, agent settings, and paper artifacts out of deployments.
+.env*
+.claude/
+.codex/
+.agents/
+docs/
+output/
+tmp/

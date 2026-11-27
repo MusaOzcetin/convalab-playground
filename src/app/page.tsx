@@ -16,8 +16,8 @@ export default function Home() {
             <Playground />
 
             <footer className="mt-8 text-sm text-foreground">
-              Free mode uses Google&apos;s Gemini API. Messages may be used by Google to improve their
-              models. Bring your own key for privacy.
+              Messages are sent through our server to your selected AI provider. Free mode uses
+              Google&apos;s Gemini API. With your own key, your provider&apos;s billing and data policies apply.
             </footer>
           </main>
         </div>
